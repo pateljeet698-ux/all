@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pocket Hub</title>
+<meta name="claude:search" content="An all-in-one utility app with alarm, stopwatch, timer, calendar with notes, music player, video player and photo album. Tabs sit along the bottom like a phone app.">
+<style>
+:root{--bg:#eef1f8;--card:#fff;--ink:#17203a;--mut:#5d6780;--acc:#3346d3;--on:#fff;--line:#d5daea;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10162a;--card:#1a2240;--ink:#eef1ff;--mut:#a3acc9;--acc:#93a2ff;--on:#10162a;--line:#2e3860;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#10162a;--card:#1a2240;--ink:#eef1ff;--mut:#a3acc9;--acc:#93a2ff;--on:#10162a;--line:#2e3860;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding:1rem 1rem 9rem}h1{font-size:1.5rem}
+.big{font-size:3.4rem;font-weight:200;text-align:center;font-variant-numeric:tabular-nums;margin:1.5rem 0}
+button,input,.pick{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:.7rem;padding:.6rem .9rem;min-width:0}
+button,.pick{cursor:pointer}.go{background:var(--acc);color:var(--on);border-color:var(--acc)}
+.row{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin:.75rem 0}
+li{display:flex;justify-content:space-between;align-items:center;gap:.5rem;border-bottom:1px solid var(--line);padding:.6rem 0;overflow-wrap:anywhere}ul{list-style:none;padding:0}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:1px solid var(--line);padding:.3rem .3rem calc(.3rem + env(safe-area-inset-bottom,0px))}
+nav button{border:0;font-size:.85rem;padding:.55rem 0}nav button[aria-current]{background:var(--acc);color:var(--on)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal button{padding:.5rem 0}.cal .has{font-weight:800;text-decoration:underline}
+video{width:100%;border-radius:.7rem;background:#000}audio{width:100%}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:.4rem;cursor:pointer}
+#view{position:fixed;inset:0;background:#000e;display:grid;place-items:center;z-index:5}#view img{max-width:95vw;max-height:90vh}
+[hidden]{display:none!important}
+#ring{position:fixed;inset:auto 1rem 7rem;background:var(--acc);color:var(--on);padding:1rem;border-radius:1rem;text-align:center;z-index:6}
+input[type=file]{display:none}
+</style></head><body><main>
+<section id="alarm"><h1>Alarm</h1><div class="big" id="clock"></div>
+<div class="row"><input type="time" id="at" aria-label="Alarm time"><button class="go" id="addA">Add alarm</button></div>
+<p style="color:var(--mut)">Alarms ring only while this app stays open on screen.</p><ul id="alist"></ul></section>
+
+<section id="stopwatch"><h1>Stopwatch</h1><div class="big" id="sw">00:00.00</div>
+<div class="row"><button class="go" id="swGo">Start</button><button id="lap">Lap</button><button id="swReset">Reset</button></div><ul id="laps"></ul></section>
+
+<section id="timer"><h1>Timer</h1><div class="big" id="tm">05:00</div>
+<div class="row"><input id="min" type="number" min="0" value="5" style="width:6rem" aria-label="Minutes"> min <input id="sec" type="number" min="0" max="59" value="0" style="width:6rem" aria-label="Seconds"> sec</div>
+<div class="row"><button class="go" id="tmGo">Start</button><button id="tmReset">Reset</button></div></section>
+
+<section id="calendar"><h1 id="mon"></h1><div class="row"><button id="prev">Previous</button><button id="next">Next</button></div>
+<div class="cal" id="days"></div><h2 id="sel" style="font-size:1.1rem"></h2>
+<div class="row"><input id="note" placeholder="Add a note for this day"><button class="go" id="addN">Save note</button></div><ul id="notes"></ul></section>
+
+<section id="music"><h1>Music</h1><label class="pick">Choose songs<input type="file" id="mf" accept="audio/*" multiple></label><p id="now">No songs yet.</p><audio id="au" controls></audio><ul id="songs"></ul></section>
+
+<section id="video"><h1>Video</h1><label class="pick">Choose videos<input type="file" id="vf" accept="video/*" multiple></label><p></p><video id="vd" controls playsinline></video><ul id="vids"></ul></section>
+
+<section id="album"><h1>Album</h1><label class="pick">Add photos<input type="file" id="pf" accept="image/*" multiple></label><p style="color:var(--mut)">Your files stay on this device. Pick them again after reopening.</p><div class="grid" id="pics"></div></section>
+</main>
+<div id="view" hidden><img id="full" alt="Selected photo"></div>
+<div id="ring" role="alert" hidden><p id="why"></p><button id="stop">Stop</button></div>
+<nav id="nav"></nav>
+<script>
+const $=i=>document.getElementById(i),p=n=>String(n).padStart(2,'0');
+const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const el=(t,x,f)=>{const e=document.createElement(t);e.textContent=x;if(f)e.onclick=f;return e};
+['alarm','stopwatch','timer','calendar','music','video','album'].forEach(n=>{const b=el('button',n[0].toUpperCase()+n.slice(1),()=>tab(n));b.id='t-'+n;$('nav').append(b)});
+function tab(n){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==n);document.querySelectorAll('nav button').forEach(b=>b.id==='t-'+n?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'))}
+tab('alarm');
+let ac,beep;
+function unlock(){ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}
+function ring(t){$('why').textContent=t;$('ring').hidden=false;clearInterval(beep);const b=()=>{if(!ac)return;const o=ac.createOscillator();o.frequency.value=880;o.connect(ac.destination);o.start();o.stop(ac.currentTime+.3)};b();beep=setInterval(b,700)}
+$('stop').onclick=()=>{clearInterval(beep);$('ring').hidden=true};
+let al=load('alarms')||[],fired='';
+function drawA(){$('alist').replaceChildren(...al.map((a,i)=>{const l=el('li',a);l.append(el('button','Delete',()=>{al.splice(i,1);save('alarms',al);drawA()}));return l}))}
+$('addA').onclick=()=>{unlock();const v=$('at').value;if(v&&!al.includes(v)){al.push(v);al.sort();save('alarms',al);drawA()}};drawA();
+document.addEventListener('click',unlock,{once:true});
+let sr=0,s0=0,acc=0,ln=0;
+const swt=()=>acc+(sr?Date.now()-s0:0),fmt=m=>p(m/60000|0)+':'+p((m/1000|0)%60)+'.'+p((m/10|0)%100);
+$('swGo').onclick=()=>{if(sr){acc=swt();sr=0}else{s0=Date.now();sr=1}$('swGo').textContent=sr?'Pause':'Start'};
+$('lap').onclick=()=>{if(sr)$('laps').prepend(el('li','Lap '+(++ln)+': '+fmt(swt())))};
+$('swReset').onclick=()=>{sr=acc=ln=0;$('swGo').textContent='Start';$('laps').replaceChildren()};
+let end=0,left=null;
+const set=()=>(Math.max(0,+$('min').value)*60+Math.max(0,+$('sec').value))*1000;
+const show=m=>{const s=Math.ceil(m/1000);$('tm').textContent=p(s/60|0)+':'+p(s%60)};
+function treset(){end=0;left=null;show(set());$('tmGo').textContent='Start'}
+$('tmReset').onclick=$('min').oninput=$('sec').oninput=treset;
+$('tmGo').onclick=()=>{unlock();if(end){left=end-Date.now();end=0}else{const d=left??set();if(d<=0)return;end=Date.now()+d}$('tmGo').textContent=end?'Pause':'Resume'};
+setInterval(()=>{const d=new Date(),hm=p(d.getHours())+':'+p(d.getMinutes());$('clock').textContent=hm+':'+p(d.getSeconds());
+if(al.includes(hm)&&fired!==hm){fired=hm;ring('Alarm '+hm)}if(!al.includes(hm))fired='';
+$('sw').textContent=fmt(swt());if(end){const r=end-Date.now();if(r<=0){treset();ring('Time’s up')}else show(r)}},50);
+let cur=new Date(),pick=new Date().toDateString(),nt=load('notes')||{};
+function drawC(){const y=cur.getFullYear(),m=cur.getMonth();$('mon').textContent=cur.toLocaleString('en',{month:'long',year:'numeric'});
+const c=['Su','Mo','Tu','We','Th','Fr','Sa'].map(d=>el('span',d));for(let i=new Date(y,m,1).getDay();i--;)c.push(el('span',''));
+for(let d=1;d<=new Date(y,m+1,0).getDate();d++){const k=new Date(y,m,d).toDateString(),b=el('button',d,()=>{pick=k;drawC()});if(k===pick)b.className='go';if(nt[k]?.length)b.classList.add('has');c.push(b)}
+$('days').replaceChildren(...c);$('sel').textContent=pick;
+$('notes').replaceChildren(...(nt[pick]||[]).map((t,i)=>{const l=el('li',t);l.append(el('button','Delete',()=>{nt[pick].splice(i,1);save('notes',nt);drawC()}));return l}))}
+$('prev').onclick=()=>{cur=new Date(cur.getFullYear(),cur.getMonth()-1,1);drawC()};$('next').onclick=()=>{cur=new Date(cur.getFullYear(),cur.getMonth()+1,1);drawC()};
+$('addN').onclick=()=>{const v=$('note').value.trim();if(v){(nt[pick]=nt[pick]||[]).push(v);save('notes',nt);$('note').value='';drawC()}};drawC();
+function media(input,list,player,label){$(input).onchange=e=>{[...e.target.files].forEach(f=>{const u=URL.createObjectURL(f),play=()=>{$(player).src=u;$(player).play().catch(()=>{});if(label)$(label).textContent=f.name};const l=el('li',f.name);l.append(el('button','Play',play));$(list).append(l);if(!$(player).src){$(player).src=u;if(label)$(label).textContent=f.name}})}}
+media('mf','songs','au','now');media('vf','vids','vd');
+$('pf').onchange=e=>[...e.target.files].forEach(f=>{const i=new Image();i.src=URL.createObjectURL(f);i.alt=f.name;i.onclick=()=>{$('full').src=i.src;$('view').hidden=false};$('pics').append(i)});
+$('view').onclick=()=>$('view').hidden=true;
+</script></body></html>
